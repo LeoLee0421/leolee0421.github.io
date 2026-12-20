@@ -184,7 +184,10 @@
   .album-card .cap b{ display:block; font-weight:400; font-size:19px; line-height:1.35; }
   .album-card .cap span{ display:block; font-family:var(--sans); font-size:13px; color:var(--gallery-muted); margin-top:4px; }
   /* 分隊相簿：層層堆疊的照片資料夾（Photos 分頁 layout 欄填 stack） */
-  .group-title{ font-size:24px; font-weight:400; letter-spacing:.01em; margin:0; padding-top:44px; }
+  /* 群組標題：和攝影頁同色系的小標，後面接一條細線 */
+  #view-photography .group-title{ display:flex; align-items:center; gap:18px; margin:0 auto; padding-top:44px; padding-bottom:0; border:0;
+    font-family:var(--sans); font-size:12.5px; font-weight:500; letter-spacing:.16em; text-transform:uppercase; color:var(--gallery-muted); }
+  #view-photography .group-title::after{ content:""; flex:1; height:1px; background:var(--gallery-line); }
   .group-title + .albums{ padding-top:22px; }
   .albums.stacks{ padding-bottom:12px; }
   .albums.stacks + .albums{ border-top:1px solid var(--gallery-line); margin-top:28px; }
@@ -363,7 +366,7 @@
     .gallery-head h1{ font-size:34px; }
     .albums{ grid-template-columns:1fr 1fr; gap:22px 14px; }
     .album-card .cap b{ font-size:16px; }
-    .group-title{ font-size:20px; padding-top:32px; }
+    #view-photography .group-title{ padding-top:32px; gap:14px; }
     .pile{ margin:6px 7px 0; }
     .masonry{ columns:2; column-gap:8px; }
     .masonry img{ margin-bottom:8px; }
