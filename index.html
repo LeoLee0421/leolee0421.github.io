@@ -496,7 +496,7 @@ var DATA = {
   var OLD = { articles: "academic", teaching: "academic", referee: "events" };
   // 轉場時放大的圓用的顏色（各頁的主色）
   var FX_COLOR = { academic: "#1E3A5F", photography: "#0F1012", events: "#2A1A14" };
-  var D = Object.assign({ Event: [], EventSections: [], EventTeams: [], EventSchedule: [], EventNews: [], EventDocs: [], PhotoFiles: [] }, DATA);
+  var D = Object.assign({ Event: [], EventSections: [], EventTeams: [], EventSchedule: [], EventNews: [], EventDocs: [], PhotoFiles: [], TeamPhotos: [] }, DATA);
   var route = { view: "home", album: null, team: null };
   var LABELS = {};   // 各分頁欄位的原始名稱（大小寫不變），圖片說明用；讀到試算表時填入
   var cameFromHome = false;   // 從個人首頁點進賽事頁時才顯示「← Home」
@@ -756,25 +756,24 @@ var DATA = {
   function albumCover(a) { return photoRef(a, a.cover) || manualPhotos(a)[0] || folderFiles(a)[0]; }
   function albumCount(a) { return folderFiles(a).length || manualPhotos(a).length; }
   function albums() {
-    // parent 欄有填的是分隊相簿裡某一隊的設定，不單獨列在相簿清單
-    return rows("Photos").filter(function (a) { return !String(a.parent || "").trim() && (loc(a, "title") || a.drive_url || manualPhotos(a).length); });
+    return rows("Photos").filter(function (a) { return loc(a, "title") || a.drive_url || manualPhotos(a).length; });
   }
   function albumMeta(a) { return [a.date, loc(a, "location")].filter(Boolean).map(esc).join(" · "); }
   // 分隊相簿：Photos 分頁 layout 欄填 stack，照片依 drive_url 底下第一層子資料夾（隊伍）分組
-  // 各隊的精選照片：在 Photos 分頁另開一列，parent 填分隊相簿的 title、title 填隊伍資料夾名稱，
-  // 再照一般相簿填 cover、photo1、photo2…（檔名即可），也可填 description
+  // 各隊的精選照片：TeamPhotos 分頁，album 填分隊相簿在 Photos 的 title、team 填隊伍資料夾名稱，
+  // 再填 cover、photo1、photo2…（檔名即可）；name / name_en 可改顯示名稱，也可填 description
   function isStack(a) { return /^(stack|teams?|堆疊|分隊)$/i.test(String(a.layout || "").trim()); }
   function low(v) { return String(v || "").trim().toLowerCase(); }
   function albumTeams(a) {
     var id = folderId(a.drive_url), map = {}, list = [];
     var names = [a.title, a.title_zh, a.title_en].map(low).filter(Boolean);
-    var subRows = rows("Photos").filter(function (r) { return names.indexOf(low(r.parent)) >= 0; });
+    var subRows = rows("TeamPhotos").filter(function (r) { return names.indexOf(low(r.album)) >= 0; });
     rows("PhotoFiles").forEach(function (f) {
       if (f.folder_id !== id || !f.file_id) return;
       var k = String(f.team || "").trim();
       if (!map[k]) {
         map[k] = { name: k, drive: f.team_id ? "https://drive.google.com/drive/folders/" + f.team_id : "", photos: [], files: [],
-          row: subRows.filter(function (r) { return k && low(r.title) === low(k); })[0] || null };
+          row: subRows.filter(function (r) { return k && low(r.team) === low(k); })[0] || null };
         list.push(map[k]);
       }
       map[k].photos.push("https://drive.google.com/file/d/" + f.file_id + "/view");
@@ -784,7 +783,7 @@ var DATA = {
     function last(t) { return !t.name || /^(其他|other|others)$/i.test(t.name) ? 1 : 0; }
     return list.sort(function (x, y) { return last(x) - last(y) || x.name.localeCompare(y.name, "zh-Hant", { numeric: true }); });
   }
-  function teamLabel(t) { return (t.row && loc(t.row, "title")) || t.name || tr("otherTeam"); }
+  function teamLabel(t) { return (t.row && loc(t.row, "name")) || t.name || tr("otherTeam"); }
   function teamKey(t) { return t.name || "_"; }
   // 隊伍列的 cover / photo 欄：可填連結，或填檔名到該隊資料夾裡找
   function teamRef(t, v) {
@@ -1258,7 +1257,7 @@ var DATA = {
   // 分頁不存在時 Google 會改回傳第一個分頁，所以用「必須有的欄位」確認讀到的是對的分頁
   var TABS = {
     Settings: "key", Projects: "title", Columns: "title", Teaching: "course", Referee: "event", Photos: "title",
-    Event: "field", EventSections: "type", EventTeams: "team", EventSchedule: "item", EventNews: "title", EventDocs: "url", PhotoFiles: "file_id"
+    Event: "field", EventSections: "type", EventTeams: "team", EventSchedule: "item", EventNews: "title", EventDocs: "url", PhotoFiles: "file_id", TeamPhotos: "team"
   };
   function fetchTab(name) {
     var url = "https://docs.google.com/spreadsheets/d/" + SHEET_ID + "/gviz/tq?tqx=out:json&headers=1&sheet=" + encodeURIComponent(name);
