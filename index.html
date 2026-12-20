@@ -184,24 +184,25 @@
   .album-card .cap b{ display:block; font-weight:400; font-size:19px; line-height:1.35; }
   .album-card .cap span{ display:block; font-family:var(--sans); font-size:13px; color:var(--gallery-muted); margin-top:4px; }
   /* 分隊相簿：層層堆疊的照片資料夾（Photos 分頁 layout 欄填 stack） */
-  .albums.stacks{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:40px 44px; padding-bottom:12px; }
+  .group-title{ font-size:24px; font-weight:400; letter-spacing:.01em; margin:0; padding-top:44px; }
+  .group-title + .albums{ padding-top:22px; }
+  .albums.stacks{ padding-bottom:12px; }
   .albums.stacks + .albums{ border-top:1px solid var(--gallery-line); margin-top:28px; }
-  .pile{ position:relative; aspect-ratio:4/3; margin:10px 12px 0; }
+  .pile{ position:relative; aspect-ratio:4/3; margin:8px 10px 0; }
   .pile .sheet{ position:absolute; inset:0; overflow:hidden; border-radius:3px; background:var(--gallery-line);
     box-shadow:0 10px 28px rgba(0,0,0,.45); outline:1px solid rgba(255,255,255,.06);
     transition:transform .55s cubic-bezier(.2,.8,.2,1); }
   .pile .sheet img{ width:100%; height:100%; object-fit:cover; display:block; }
-  .pile .sheet:nth-child(1){ transform:rotate(-6deg) translate(-10px,4px); filter:brightness(.55); }
-  .pile .sheet:nth-child(2){ transform:rotate(4deg) translate(10px,-2px); filter:brightness(.72); }
+  .pile .sheet:nth-child(1){ transform:rotate(-5deg) translate(-6px,3px); filter:brightness(.55); }
+  .pile .sheet:nth-child(2){ transform:rotate(3.5deg) translate(6px,-2px); filter:brightness(.72); }
   .pile .sheet:nth-child(3){ transform:none; }
-  .album-card:hover .pile .sheet:nth-child(1){ transform:rotate(-10deg) translate(-26px,8px); }
-  .album-card:hover .pile .sheet:nth-child(2){ transform:rotate(8deg) translate(26px,-4px); }
+  .album-card:hover .pile .sheet:nth-child(1){ transform:rotate(-8deg) translate(-16px,6px); }
+  .album-card:hover .pile .sheet:nth-child(2){ transform:rotate(6deg) translate(16px,-3px); }
   .album-card:hover .pile .sheet:nth-child(3){ transform:translateY(-6px); }
   .pile .badge{ position:absolute; z-index:2; left:12px; bottom:12px; font-family:var(--sans); font-size:12px; letter-spacing:.04em;
     padding:4px 10px; border-radius:999px; background:rgba(15,16,18,.78); color:var(--gallery-text); }
   .pile .sheet svg{ width:44px; height:44px; stroke:var(--gallery-muted); fill:none; stroke-width:1.3; margin:auto; position:absolute; inset:0; }
-  .stack-card .cap{ margin-top:18px; }
-  .stack-card .cap b{ font-size:22px; }
+  .stack-card .cap{ margin-top:16px; }
   .album-head{ padding-top:48px; padding-bottom:8px; }
   .album-head .back{ display:inline-block; margin-bottom:22px; }
   .album-head h1{ font-size:38px; font-weight:400; }
@@ -362,9 +363,8 @@
     .gallery-head h1{ font-size:34px; }
     .albums{ grid-template-columns:1fr 1fr; gap:22px 14px; }
     .album-card .cap b{ font-size:16px; }
-    .albums.stacks{ grid-template-columns:1fr; gap:30px; }
-    .stack-card .cap b{ font-size:19px; }
-    .pile{ margin:8px 10px 0; }
+    .group-title{ font-size:20px; padding-top:32px; }
+    .pile{ margin:6px 7px 0; }
     .masonry{ columns:2; column-gap:8px; }
     .masonry img{ margin-bottom:8px; }
     .lightbox img{ max-width:100%; }
@@ -739,10 +739,10 @@ var DATA = {
   // 從資料夾其他照片隨機補足；每次打開網頁只挑一次，切換語言或頁面時維持同一組
   var picked = {};
   function fileId(u) { var m = String(u).match(/\/d\/([\w-]+)/); return m ? m[1] : u; }
-  function albumPhotos(a) {
-    var favs = manualPhotos(a), pool = folderFiles(a);
+  function albumPhotos(a) { return pickPhotos(folderId(a.drive_url), manualPhotos(a), folderFiles(a)); }
+  function pickPhotos(id, favs, pool) {
     if (!pool.length) return favs;
-    var key = folderId(a.drive_url) + ":" + pool.length + ":" + favs.join("|");
+    var key = id + ":" + pool.length + ":" + favs.join("|");
     if (!picked[key]) {
       var n = parseInt(settings().gallery_random_count, 10) || 20;
       var taken = {};
@@ -756,25 +756,50 @@ var DATA = {
   function albumCover(a) { return photoRef(a, a.cover) || manualPhotos(a)[0] || folderFiles(a)[0]; }
   function albumCount(a) { return folderFiles(a).length || manualPhotos(a).length; }
   function albums() {
-    return rows("Photos").filter(function (a) { return loc(a, "title") || a.drive_url || manualPhotos(a).length; });
+    // parent 欄有填的是分隊相簿裡某一隊的設定，不單獨列在相簿清單
+    return rows("Photos").filter(function (a) { return !String(a.parent || "").trim() && (loc(a, "title") || a.drive_url || manualPhotos(a).length); });
   }
   function albumMeta(a) { return [a.date, loc(a, "location")].filter(Boolean).map(esc).join(" · "); }
   // 分隊相簿：Photos 分頁 layout 欄填 stack，照片依 drive_url 底下第一層子資料夾（隊伍）分組
+  // 各隊的精選照片：在 Photos 分頁另開一列，parent 填分隊相簿的 title、title 填隊伍資料夾名稱，
+  // 再照一般相簿填 cover、photo1、photo2…（檔名即可），也可填 description
   function isStack(a) { return /^(stack|teams?|堆疊|分隊)$/i.test(String(a.layout || "").trim()); }
+  function low(v) { return String(v || "").trim().toLowerCase(); }
   function albumTeams(a) {
     var id = folderId(a.drive_url), map = {}, list = [];
+    var names = [a.title, a.title_zh, a.title_en].map(low).filter(Boolean);
+    var subRows = rows("Photos").filter(function (r) { return names.indexOf(low(r.parent)) >= 0; });
     rows("PhotoFiles").forEach(function (f) {
       if (f.folder_id !== id || !f.file_id) return;
       var k = String(f.team || "").trim();
-      if (!map[k]) { map[k] = { name: k, drive: f.team_id ? "https://drive.google.com/drive/folders/" + f.team_id : "", photos: [] }; list.push(map[k]); }
+      if (!map[k]) {
+        map[k] = { name: k, drive: f.team_id ? "https://drive.google.com/drive/folders/" + f.team_id : "", photos: [], files: [],
+          row: subRows.filter(function (r) { return k && low(r.title) === low(k); })[0] || null };
+        list.push(map[k]);
+      }
       map[k].photos.push("https://drive.google.com/file/d/" + f.file_id + "/view");
+      map[k].files.push(f);
     });
     // 「其他」與直接放在資料夾裡的照片排最後，其餘依名稱排序
     function last(t) { return !t.name || /^(其他|other|others)$/i.test(t.name) ? 1 : 0; }
     return list.sort(function (x, y) { return last(x) - last(y) || x.name.localeCompare(y.name, "zh-Hant", { numeric: true }); });
   }
-  function teamLabel(t) { return t.name || tr("otherTeam"); }
+  function teamLabel(t) { return (t.row && loc(t.row, "title")) || t.name || tr("otherTeam"); }
   function teamKey(t) { return t.name || "_"; }
+  // 隊伍列的 cover / photo 欄：可填連結，或填檔名到該隊資料夾裡找
+  function teamRef(t, v) {
+    v = String(v || "").trim();
+    if (!v || v.indexOf("/") >= 0) return v;
+    var want = v.toLowerCase().replace(/\.[^.]+$/, "");
+    var hit = t.files.filter(function (f) { return String(f.name || "").toLowerCase().replace(/\.[^.]+$/, "") === want; })[0];
+    return hit ? "https://drive.google.com/file/d/" + hit.file_id + "/view" : "";
+  }
+  function teamFavs(t) {
+    if (!t.row) return [];
+    return Object.keys(t.row).filter(function (k) { return /^photo/.test(k) && t.row[k]; })
+      .map(function (k) { return teamRef(t, t.row[k]); }).filter(Boolean);
+  }
+  function teamCover(t) { return (t.row && teamRef(t, t.row.cover)) || teamFavs(t)[0] || t.photos[0]; }
   // 三張照片疊成一疊：第一張在最上面
   function pile(urls, badge) {
     urls = urls.filter(Boolean);
@@ -784,25 +809,27 @@ var DATA = {
     }).join("") : '<div class="sheet"></div><div class="sheet"></div><div class="sheet">' + ICONS.photography + '</div>';
     return '<div class="pile">' + sheets + (badge ? '<span class="badge">' + esc(badge) + '</span>' : "") + '</div>';
   }
-  function spread(p) { return p.length < 3 ? p : [p[0], p[Math.floor(p.length / 3)], p[Math.floor(p.length * 2 / 3)]]; }
   function countText(n) { return n + " " + tr("photos"); }
   function stackCard(a, i) {
     var teams = albumTeams(a), count = albumCount(a), meta = albumMeta(a);
-    var top = photoRef(a, a.cover) || manualPhotos(a)[0] || (teams[0] && teams[0].photos[0]);
-    var under = teams.map(function (t) { return t.photos[0]; }).filter(function (u) { return u !== top; });
+    var top = photoRef(a, a.cover) || manualPhotos(a)[0] || (teams[0] && teamCover(teams[0]));
+    var under = teams.map(teamCover).filter(function (u) { return u && u !== top; });
     var inner = pile([top].concat(under.slice(0, 2)), teams.length > 1 ? tr("teamCount")(teams.length) : "")
       + '<div class="cap"><b>' + esc(loc(a, "title")) + '</b><span>' + meta + (count ? (meta ? " · " : "") + countText(count) : "") + '</span></div>';
     return count ? '<a class="album-card stack-card" href="#photography/' + i + '" data-album="' + i + '">' + inner + '</a>'
       : '<a class="album-card stack-card" href="' + esc(a.drive_url || "#") + '" target="_blank" rel="noopener">' + inner + '</a>';
   }
+  function coverCard(href, cover, title, sub, external) {
+    return '<a class="album-card" href="' + esc(href) + '"' + (external ? ' target="_blank" rel="noopener"' : ' data-album="' + esc(href.replace(/^#photography\//, "")) + '"') + '>'
+      + '<div class="cover">' + (cover ? '<img loading="lazy" src="' + esc(imgUrl(cover, 900)) + '" alt="">' : ICONS.photography) + '</div>'
+      + '<div class="cap"><b>' + esc(title) + '</b><span>' + sub + '</span></div></a>';
+  }
   function photoCard(a, i) {
-    var count = albumCount(a), cover = albumCover(a);
-    var inner = '<div class="cover">' + (cover ? '<img loading="lazy" src="' + esc(imgUrl(cover, 900)) + '" alt="">' : ICONS.photography) + '</div>'
-      + '<div class="cap"><b>' + esc(loc(a, "title")) + '</b><span>' + albumMeta(a)
-      + (count ? (albumMeta(a) ? " · " : "") + countText(count) : "") + '</span></div>';
+    var count = albumCount(a), meta = albumMeta(a);
+    var sub = meta + (count ? (meta ? " · " : "") + countText(count) : "");
     // 沒有任何照片的活動，直接連到 Google Drive
-    return count ? '<a class="album-card" href="#photography/' + i + '" data-album="' + i + '">' + inner + '</a>'
-      : '<a class="album-card" href="' + esc(a.drive_url || "#") + '" target="_blank" rel="noopener">' + inner + '</a>';
+    return count ? coverCard("#photography/" + i, albumCover(a), loc(a, "title"), sub)
+      : coverCard(a.drive_url || "#", albumCover(a), loc(a, "title"), sub, true);
   }
   function masonry(urls, alt) {
     return '<div class="wrap masonry">' + urls.map(function (u, i) {
@@ -817,11 +844,18 @@ var DATA = {
     }
     var ig = s.instagram ? '<div class="links" style="margin-top:18px;"><a href="' + esc(s.instagram) + '" target="_blank" rel="noopener">Instagram'
       + (s.instagram_handle ? " · " + esc(s.instagram_handle) : "") + ' ↗</a></div>' : "";
-    // 分隊相簿置頂自成一列，其他相簿照原本的格狀排在下面
-    var stacks = "", rest = "";
-    list.forEach(function (a, i) { if (isStack(a)) stacks += stackCard(a, i); else rest += photoCard(a, i); });
+    // 分隊相簿置頂，依 group 欄分組並加上群組標題；其他相簿照原本的格狀排在下面
+    var groups = [], byName = {}, rest = "";
+    list.forEach(function (a, i) {
+      if (!isStack(a)) { rest += photoCard(a, i); return; }
+      var g = loc(a, "group");
+      if (!byName[g]) { byName[g] = { title: g, html: "" }; groups.push(byName[g]); }
+      byName[g].html += stackCard(a, i);
+    });
     return topbar() + '<div class="wrap gallery-head"><h1>' + esc(tr("photography")) + '</h1><p class="lead">' + esc(loc(s, "photo_intro") || tr("photoLead")) + '</p>' + ig + '</div>'
-      + (stacks ? '<div class="wrap albums stacks">' + stacks + '</div>' : "")
+      + groups.map(function (g) {
+          return (g.title ? '<h2 class="wrap group-title">' + esc(g.title) + '</h2>' : "") + '<div class="wrap albums stacks">' + g.html + '</div>';
+        }).join("")
       + (rest ? '<div class="wrap albums">' + rest + '</div>' : "") + footer(s);
   }
   function albumHead(a, back, backTo) {
@@ -835,21 +869,21 @@ var DATA = {
   function albumHTML(s, a) {
     return topbar() + albumHead(a, tr("allAlbums"), "all") + masonry(albumPhotos(a), loc(a, "title")) + footer(s);
   }
-  // 分隊相簿：先列出各隊的照片疊，點進去看該隊全部照片
+  // 分隊相簿：各隊一張封面卡（和外面的相簿一樣），點進去看該隊的精選照片
   function stackHTML(s, a, idx) {
     var teams = albumTeams(a);
     var team = route.team != null ? teams.filter(function (t) { return teamKey(t) === route.team; })[0] : null;
     if (team) {
+      var desc = team.row && loc(team.row, "description"), drive = (team.row && team.row.drive_url) || team.drive;
       return topbar() + '<div class="wrap album-head"><a class="back" data-album="' + idx + '">' + esc(tr("allTeams")) + '</a>'
         + '<h1>' + esc(teamLabel(team)) + '</h1><span class="meta">' + [esc(loc(a, "title")), albumMeta(a), countText(team.photos.length)].filter(Boolean).join(" · ") + '</span>'
-        + (team.drive ? '<p class="drive"><a href="' + esc(team.drive) + '" target="_blank" rel="noopener">' + esc(tr("teamDrive")) + '</a></p>' : "")
-        + '</div>' + masonry(team.photos, teamLabel(team) + " · " + loc(a, "title")) + footer(s);
+        + (desc ? '<p>' + esc(desc) + '</p>' : "")
+        + (drive ? '<p class="drive"><a href="' + esc(drive) + '" target="_blank" rel="noopener">' + esc(tr("teamDrive")) + '</a></p>' : "")
+        + '</div>' + masonry(pickPhotos(folderId(a.drive_url) + "/" + teamKey(team), teamFavs(team), team.photos), teamLabel(team) + " · " + loc(a, "title")) + footer(s);
     }
     return topbar() + albumHead(a, tr("allAlbums"), "all")
       + '<div class="wrap albums">' + teams.map(function (t) {
-          var key = esc(idx + "/" + encodeURIComponent(teamKey(t)));
-          return '<a class="album-card stack-card" href="#photography/' + key + '" data-album="' + key + '">' + pile(spread(t.photos))
-            + '<div class="cap"><b>' + esc(teamLabel(t)) + '</b><span>' + countText(t.photos.length) + '</span></div></a>';
+          return coverCard("#photography/" + idx + "/" + encodeURIComponent(teamKey(t)), teamCover(t), teamLabel(t), countText(t.photos.length));
         }).join("") + '</div>' + footer(s);
   }
 
