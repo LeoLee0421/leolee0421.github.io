@@ -183,6 +183,25 @@
   .album-card .cap{ margin-top:12px; }
   .album-card .cap b{ display:block; font-weight:400; font-size:19px; line-height:1.35; }
   .album-card .cap span{ display:block; font-family:var(--sans); font-size:13px; color:var(--gallery-muted); margin-top:4px; }
+  /* 分隊相簿：層層堆疊的照片資料夾（Photos 分頁 layout 欄填 stack） */
+  .albums.stacks{ grid-template-columns:repeat(2, minmax(0,1fr)); gap:40px 44px; padding-bottom:12px; }
+  .albums.stacks + .albums{ border-top:1px solid var(--gallery-line); margin-top:28px; }
+  .pile{ position:relative; aspect-ratio:4/3; margin:10px 12px 0; }
+  .pile .sheet{ position:absolute; inset:0; overflow:hidden; border-radius:3px; background:var(--gallery-line);
+    box-shadow:0 10px 28px rgba(0,0,0,.45); outline:1px solid rgba(255,255,255,.06);
+    transition:transform .55s cubic-bezier(.2,.8,.2,1); }
+  .pile .sheet img{ width:100%; height:100%; object-fit:cover; display:block; }
+  .pile .sheet:nth-child(1){ transform:rotate(-6deg) translate(-10px,4px); filter:brightness(.55); }
+  .pile .sheet:nth-child(2){ transform:rotate(4deg) translate(10px,-2px); filter:brightness(.72); }
+  .pile .sheet:nth-child(3){ transform:none; }
+  .album-card:hover .pile .sheet:nth-child(1){ transform:rotate(-10deg) translate(-26px,8px); }
+  .album-card:hover .pile .sheet:nth-child(2){ transform:rotate(8deg) translate(26px,-4px); }
+  .album-card:hover .pile .sheet:nth-child(3){ transform:translateY(-6px); }
+  .pile .badge{ position:absolute; z-index:2; left:12px; bottom:12px; font-family:var(--sans); font-size:12px; letter-spacing:.04em;
+    padding:4px 10px; border-radius:999px; background:rgba(15,16,18,.78); color:var(--gallery-text); }
+  .pile .sheet svg{ width:44px; height:44px; stroke:var(--gallery-muted); fill:none; stroke-width:1.3; margin:auto; position:absolute; inset:0; }
+  .stack-card .cap{ margin-top:18px; }
+  .stack-card .cap b{ font-size:22px; }
   .album-head{ padding-top:48px; padding-bottom:8px; }
   .album-head .back{ display:inline-block; margin-bottom:22px; }
   .album-head h1{ font-size:38px; font-weight:400; }
@@ -343,6 +362,9 @@
     .gallery-head h1{ font-size:34px; }
     .albums{ grid-template-columns:1fr 1fr; gap:22px 14px; }
     .album-card .cap b{ font-size:16px; }
+    .albums.stacks{ grid-template-columns:1fr; gap:30px; }
+    .stack-card .cap b{ font-size:19px; }
+    .pile{ margin:8px 10px 0; }
     .masonry{ columns:2; column-gap:8px; }
     .masonry img{ margin-bottom:8px; }
     .lightbox img{ max-width:100%; }
@@ -367,7 +389,7 @@
   }
   @media (prefers-reduced-motion: reduce){
     .view.active{ animation:none; }
-    .ring, .ring img, .album-card .cover img{ transition:none; }
+    .ring, .ring img, .album-card .cover img, .pile .sheet{ transition:none; }
   }
 </style>
 </head>
@@ -475,7 +497,7 @@ var DATA = {
   // 轉場時放大的圓用的顏色（各頁的主色）
   var FX_COLOR = { academic: "#1E3A5F", photography: "#0F1012", events: "#2A1A14" };
   var D = Object.assign({ Event: [], EventSections: [], EventTeams: [], EventSchedule: [], EventNews: [], EventDocs: [], PhotoFiles: [] }, DATA);
-  var route = { view: "home", album: null };
+  var route = { view: "home", album: null, team: null };
   var LABELS = {};   // 各分頁欄位的原始名稱（大小寫不變），圖片說明用；讀到試算表時填入
   var cameFromHome = false;   // 從個人首頁點進賽事頁時才顯示「← Home」
 
@@ -494,6 +516,7 @@ var DATA = {
       about: "About", research: "Research & Projects", writing: "Writing", teaching: "Teaching",
       columns: "Student Column Articles", by: "with ",
       photoLead: "More photos on Instagram.", photos: "photos", allAlbums: "← All albums",
+      allTeams: "← All teams", otherTeam: "Other", teamDrive: "This team on Google Drive ↗",
       drive: "More photos on Google Drive ↗", driveOnly: "View on Google Drive ↗",
       organizing: "Now organizing", date: "Date", venue: "Venue", role: "My role",
       daysToGo: function (n) { return n === 1 ? "1 day to go" : n + " days to go"; }, today: "Happening today",
@@ -519,6 +542,7 @@ var DATA = {
       about: "簡介", research: "研究與專題", writing: "寫作", teaching: "教學",
       columns: "學生專欄文章", by: "共同作者：",
       photoLead: "更多照片請見 Instagram。", photos: "張照片", allAlbums: "← 所有相簿",
+      allTeams: "← 所有隊伍", otherTeam: "其他", teamDrive: "在 Google Drive 看這隊的照片 ↗",
       drive: "在 Google Drive 看更多照片 ↗", driveOnly: "到 Google Drive 觀看 ↗",
       organizing: "籌辦中", date: "日期", venue: "地點", role: "我的角色",
       daysToGo: function (n) { return "倒數 " + n + " 天"; }, today: "今天開賽",
@@ -735,30 +759,97 @@ var DATA = {
     return rows("Photos").filter(function (a) { return loc(a, "title") || a.drive_url || manualPhotos(a).length; });
   }
   function albumMeta(a) { return [a.date, loc(a, "location")].filter(Boolean).map(esc).join(" · "); }
+  // 分隊相簿：Photos 分頁 layout 欄填 stack，照片依 drive_url 底下第一層子資料夾（隊伍）分組
+  function isStack(a) { return /^(stack|teams?|堆疊|分隊)$/i.test(String(a.layout || "").trim()); }
+  function albumTeams(a) {
+    var id = folderId(a.drive_url), map = {}, list = [];
+    rows("PhotoFiles").forEach(function (f) {
+      if (f.folder_id !== id || !f.file_id) return;
+      var k = String(f.team || "").trim();
+      if (!map[k]) { map[k] = { name: k, drive: f.team_id ? "https://drive.google.com/drive/folders/" + f.team_id : "", photos: [] }; list.push(map[k]); }
+      map[k].photos.push("https://drive.google.com/file/d/" + f.file_id + "/view");
+    });
+    // 「其他」與直接放在資料夾裡的照片排最後，其餘依名稱排序
+    function last(t) { return !t.name || /^(其他|other|others)$/i.test(t.name) ? 1 : 0; }
+    return list.sort(function (x, y) { return last(x) - last(y) || x.name.localeCompare(y.name, "zh-Hant", { numeric: true }); });
+  }
+  function teamLabel(t) { return t.name || tr("otherTeam"); }
+  function teamKey(t) { return t.name || "_"; }
+  // 三張照片疊成一疊：第一張在最上面
+  function pile(urls, badge) {
+    urls = urls.filter(Boolean);
+    while (urls.length && urls.length < 3) urls.push(urls[0]);
+    var sheets = urls.length ? [urls[2], urls[1], urls[0]].map(function (u, i) {
+      return '<div class="sheet"><img loading="lazy" src="' + esc(imgUrl(u, i === 2 ? 900 : 500)) + '" alt=""></div>';
+    }).join("") : '<div class="sheet"></div><div class="sheet"></div><div class="sheet">' + ICONS.photography + '</div>';
+    return '<div class="pile">' + sheets + (badge ? '<span class="badge">' + esc(badge) + '</span>' : "") + '</div>';
+  }
+  function spread(p) { return p.length < 3 ? p : [p[0], p[Math.floor(p.length / 3)], p[Math.floor(p.length * 2 / 3)]]; }
+  function countText(n) { return n + " " + tr("photos"); }
+  function stackCard(a, i) {
+    var teams = albumTeams(a), count = albumCount(a), meta = albumMeta(a);
+    var top = photoRef(a, a.cover) || manualPhotos(a)[0] || (teams[0] && teams[0].photos[0]);
+    var under = teams.map(function (t) { return t.photos[0]; }).filter(function (u) { return u !== top; });
+    var inner = pile([top].concat(under.slice(0, 2)), teams.length > 1 ? tr("teamCount")(teams.length) : "")
+      + '<div class="cap"><b>' + esc(loc(a, "title")) + '</b><span>' + meta + (count ? (meta ? " · " : "") + countText(count) : "") + '</span></div>';
+    return count ? '<a class="album-card stack-card" href="#photography/' + i + '" data-album="' + i + '">' + inner + '</a>'
+      : '<a class="album-card stack-card" href="' + esc(a.drive_url || "#") + '" target="_blank" rel="noopener">' + inner + '</a>';
+  }
+  function photoCard(a, i) {
+    var count = albumCount(a), cover = albumCover(a);
+    var inner = '<div class="cover">' + (cover ? '<img loading="lazy" src="' + esc(imgUrl(cover, 900)) + '" alt="">' : ICONS.photography) + '</div>'
+      + '<div class="cap"><b>' + esc(loc(a, "title")) + '</b><span>' + albumMeta(a)
+      + (count ? (albumMeta(a) ? " · " : "") + countText(count) : "") + '</span></div>';
+    // 沒有任何照片的活動，直接連到 Google Drive
+    return count ? '<a class="album-card" href="#photography/' + i + '" data-album="' + i + '">' + inner + '</a>'
+      : '<a class="album-card" href="' + esc(a.drive_url || "#") + '" target="_blank" rel="noopener">' + inner + '</a>';
+  }
+  function masonry(urls, alt) {
+    return '<div class="wrap masonry">' + urls.map(function (u, i) {
+      return '<img loading="lazy" src="' + esc(imgUrl(u, 900)) + '" data-full="' + esc(imgUrl(u, 2000)) + '" data-i="' + i + '" alt="' + esc(alt) + '">';
+    }).join("") + '</div>';
+  }
   function photographyHTML(s) {
     var list = albums();
-    if (route.album != null && list[route.album]) return albumHTML(s, list[route.album]);
+    if (route.album != null && list[route.album]) {
+      var cur = list[route.album];
+      return isStack(cur) ? stackHTML(s, cur, route.album) : albumHTML(s, cur);
+    }
     var ig = s.instagram ? '<div class="links" style="margin-top:18px;"><a href="' + esc(s.instagram) + '" target="_blank" rel="noopener">Instagram'
       + (s.instagram_handle ? " · " + esc(s.instagram_handle) : "") + ' ↗</a></div>' : "";
+    // 分隊相簿置頂自成一列，其他相簿照原本的格狀排在下面
+    var stacks = "", rest = "";
+    list.forEach(function (a, i) { if (isStack(a)) stacks += stackCard(a, i); else rest += photoCard(a, i); });
     return topbar() + '<div class="wrap gallery-head"><h1>' + esc(tr("photography")) + '</h1><p class="lead">' + esc(loc(s, "photo_intro") || tr("photoLead")) + '</p>' + ig + '</div>'
-      + '<div class="wrap albums">' + list.map(function (a, i) {
-          var count = albumCount(a), cover = albumCover(a);
-          var inner = '<div class="cover">' + (cover ? '<img loading="lazy" src="' + esc(imgUrl(cover, 900)) + '" alt="">' : ICONS.photography) + '</div>'
-            + '<div class="cap"><b>' + esc(loc(a, "title")) + '</b><span>' + albumMeta(a)
-            + (count ? (albumMeta(a) ? " · " : "") + count + " " + esc(tr("photos")) : "") + '</span></div>';
-          // 沒有任何照片的活動，直接連到 Google Drive
-          return count ? '<a class="album-card" href="#photography/' + i + '" data-album="' + i + '">' + inner + '</a>'
-            : '<a class="album-card" href="' + esc(a.drive_url || "#") + '" target="_blank" rel="noopener">' + inner + '</a>';
-        }).join("") + '</div>' + footer(s);
+      + (stacks ? '<div class="wrap albums stacks">' + stacks + '</div>' : "")
+      + (rest ? '<div class="wrap albums">' + rest + '</div>' : "") + footer(s);
   }
-  function albumHTML(s, a) {
+  function albumHead(a, back, backTo) {
     var desc = loc(a, "description");
-    return topbar() + '<div class="wrap album-head"><a class="back" data-album="all">' + esc(tr("allAlbums")) + '</a>'
+    return '<div class="wrap album-head"><a class="back" data-album="' + backTo + '">' + esc(back) + '</a>'
       + '<h1>' + esc(loc(a, "title")) + '</h1><span class="meta">' + albumMeta(a) + '</span>'
       + (desc ? '<p>' + esc(desc) + '</p>' : "")
       + (a.drive_url ? '<p class="drive"><a href="' + esc(a.drive_url) + '" target="_blank" rel="noopener">' + esc(tr("drive")) + '</a></p>' : "")
-      + '</div><div class="wrap masonry">' + albumPhotos(a).map(function (u, i) {
-          return '<img loading="lazy" src="' + esc(imgUrl(u, 900)) + '" data-full="' + esc(imgUrl(u, 2000)) + '" data-i="' + i + '" alt="' + esc(loc(a, "title")) + '">';
+      + '</div>';
+  }
+  function albumHTML(s, a) {
+    return topbar() + albumHead(a, tr("allAlbums"), "all") + masonry(albumPhotos(a), loc(a, "title")) + footer(s);
+  }
+  // 分隊相簿：先列出各隊的照片疊，點進去看該隊全部照片
+  function stackHTML(s, a, idx) {
+    var teams = albumTeams(a);
+    var team = route.team != null ? teams.filter(function (t) { return teamKey(t) === route.team; })[0] : null;
+    if (team) {
+      return topbar() + '<div class="wrap album-head"><a class="back" data-album="' + idx + '">' + esc(tr("allTeams")) + '</a>'
+        + '<h1>' + esc(teamLabel(team)) + '</h1><span class="meta">' + [esc(loc(a, "title")), albumMeta(a), countText(team.photos.length)].filter(Boolean).join(" · ") + '</span>'
+        + (team.drive ? '<p class="drive"><a href="' + esc(team.drive) + '" target="_blank" rel="noopener">' + esc(tr("teamDrive")) + '</a></p>' : "")
+        + '</div>' + masonry(team.photos, teamLabel(team) + " · " + loc(a, "title")) + footer(s);
+    }
+    return topbar() + albumHead(a, tr("allAlbums"), "all")
+      + '<div class="wrap albums">' + teams.map(function (t) {
+          var key = esc(idx + "/" + encodeURIComponent(teamKey(t)));
+          return '<a class="album-card stack-card" href="#photography/' + key + '" data-album="' + key + '">' + pile(spread(t.photos))
+            + '<div class="cap"><b>' + esc(teamLabel(t)) + '</b><span>' + countText(t.photos.length) + '</span></div></a>';
         }).join("") + '</div>' + footer(s);
   }
 
@@ -976,7 +1067,9 @@ var DATA = {
     var h = (location.hash || "").replace(/^#/, "").split("/");
     var v = OLD[h[0]] || h[0];
     if (eventSlug() && h[0].toLowerCase() === eventSlug()) v = "events";
-    return { view: VIEWS.indexOf(v) >= 0 ? v : "home", album: v === "photography" && h[1] !== undefined && h[1] !== "" ? +h[1] : null };
+    var album = v === "photography" && h[1] !== undefined && h[1] !== "" ? +h[1] : null, team = null;
+    if (album != null && h[2]) { try { team = decodeURIComponent(h[2]); } catch (e) { team = h[2]; } }
+    return { view: VIEWS.indexOf(v) >= 0 ? v : "home", album: album, team: team };
   }
   function render() {
     // 賽事頁全中文、不提供語言切換；其他頁照訪客的選擇，沒選過就是英文
@@ -993,12 +1086,12 @@ var DATA = {
     var ev = route.view === "events" && loc(eventInfo(), "name");
     document.title = route.view === "home" ? n : ev || tr(route.view) + " · " + n;
   }
-  function go(view, album, push) {
-    route = { view: view, album: album == null ? null : album };
+  function go(view, album, push, team) {
+    route = { view: view, album: album == null ? null : album, team: album == null || team == null ? null : team };
     render();
     try { window.scrollTo({ top: 0, behavior: "instant" }); } catch (e) { window.scrollTo(0, 0); }
     if (push !== false) {
-      var h = "#" + (view === "events" && eventSlug() ? eventSlug() : view) + (album != null ? "/" + album : "");
+      var h = "#" + (view === "events" && eventSlug() ? eventSlug() : view) + (album != null ? "/" + album : "") + (route.team != null ? "/" + encodeURIComponent(route.team) : "");
       try { history.pushState(null, "", view === "home" ? location.pathname : h); } catch (e) {}
     }
   }
@@ -1107,8 +1200,11 @@ var DATA = {
     }
     if ((t = e.target.closest("[data-album]"))) {
       e.preventDefault();
-      var a = t.getAttribute("data-album");
-      go("photography", a === "all" ? null : +a);
+      // data-album："all"、相簿編號，或「相簿編號/隊伍」
+      var a = t.getAttribute("data-album"), sl = a.indexOf("/");
+      if (a === "all") go("photography", null);
+      else if (sl > 0) go("photography", +a.slice(0, sl), true, decodeURIComponent(a.slice(sl + 1)));
+      else go("photography", +a);
       return;
     }
     if ((t = e.target.closest("[data-scroll]"))) {
@@ -1119,7 +1215,7 @@ var DATA = {
     }
     if ((t = e.target.closest(".masonry img, .ev-figs img, .ev-hero .stage img"))) boxOpen(t);
   });
-  window.addEventListener("popstate", function () { var r = parseHash(); go(r.view, r.album, false); });
+  window.addEventListener("popstate", function () { var r = parseHash(); go(r.view, r.album, false, r.team); });
 
   route = parseHash();
   render();
